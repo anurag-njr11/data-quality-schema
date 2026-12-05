@@ -1,4 +1,3 @@
-from copy import deepcopy
 import math
 from collections import Counter
 
@@ -9,78 +8,121 @@ CORPUS = [
     ("package not delivered shipping late", "shipping"),
 ]
 
+
 def tokenize(text):
     """Lowercase, split on non-alphanumeric characters; return list of tokens."""
-    raise NotImplementedError
+    tokens = []
+    word = ""
+
+    for char in text.lower():
+        if char.isalnum():
+            word += char
+        else:
+            if word:
+                tokens.append(word)
+                word = ""
+
+    if word:
+        tokens.append(word)
+
+    return tokens
+
 
 def tfidf(doc, corpus_texts):
-    """Return {term: round(tf*idf, 4)} for terms in doc, terms sorted.
-    tf = count/total_tokens; idf = log((1+N)/(1+df)) + 1 over corpus_texts."""
-    raise NotImplementedError
+    """Calculate TF-IDF scores for each term in doc."""
+
+    tokens = tokenize(doc)
+
+    if not tokens:
+        return {}
+
+    N = len(corpus_texts)
+    counts = Counter(tokens)
+    total_tokens = len(tokens)
+
+    result = {}
+
+    for term in sorted(counts):
+        tf = counts[term] / total_tokens
+
+        df = sum(
+            1 for text in corpus_texts
+            if term in tokenize(text)
+        )
+
+        idf = math.log((1 + N) / (1 + df)) + 1
+
+        result[term] = round(tf * idf, 4)
+
+    return result
+
 
 def cosine(a, b):
-    """Cosine similarity of two tf-idf dict vectors, round(.,4); 0.0 if either is empty."""
-    raise NotImplementedError
+    """Calculate cosine similarity between two TF-IDF vectors."""
+
+    if not a or not b:
+        return 0.0
+
+    # Dot product
+    dot_product = sum(
+        a.get(term, 0) * b.get(term, 0)
+        for term in a
+    )
+
+    # Magnitudes
+    magnitude_a = math.sqrt(sum(value ** 2 for value in a.values()))
+    magnitude_b = math.sqrt(sum(value ** 2 for value in b.values()))
+
+    if magnitude_a == 0 or magnitude_b == 0:
+        return 0.0
+
+    similarity = dot_product / (magnitude_a * magnitude_b)
+
+    return round(similarity, 4)
+
 
 def classify(doc, labeled_corpus):
-    """Nearest-centroid-style: return the label of the corpus text with the highest
-    cosine similarity to doc; break ties by the alphabetically smallest label."""
-    raise NotImplementedError
+    """Find the most similar training example and return its label."""
+
+    corpus_texts = [text for text, label in labeled_corpus]
+
+    # Convert input document into TF-IDF vector
+    doc_vector = tfidf(doc, corpus_texts)
+
+    best_label = None
+    best_similarity = -1
+
+    for text, label in labeled_corpus:
+
+        # Convert training example into TF-IDF vector
+        text_vector = tfidf(text, corpus_texts)
+
+        similarity = cosine(doc_vector, text_vector)
+
+        if (
+            similarity > best_similarity
+            or (
+                similarity == best_similarity
+                and (best_label is None or label < best_label)
+            )
+        ):
+            best_similarity = similarity
+            best_label = label
+
+    return best_label
 
 
+# Test the classifier
+if __name__ == "__main__":
 
+    print("Tokens:", tokenize("Refund my payment!"))
 
+    print("\nTF-IDF:")
+    print(tfidf("refund my charge", [text for text, label in CORPUS]))
 
-def record_run(store, params, metrics) -> int:
-    """Append a run and return its new ID."""
-    run_id = len(store) + 1
-    store.append({
-        "run_id": run_id,
-        "params": deepcopy(params),
-        "metrics": deepcopy(metrics),
-    })
-    return run_id
+    print("\nCosine Similarity:")
+    print(cosine({"refund": 0.5, "payment": 0.5},
+                 {"refund": 0.5, "charge": 0.5}))
 
-
-def best_run(store, metric, mode="max") -> int:
-    """Return the best run ID, using the smallest ID to break ties."""
-    if mode not in ("max", "min"):
-        raise ValueError("mode must be 'max' or 'min'")
-
-    direction = -1 if mode == "max" else 1
-    candidates = (
-        (direction * run["metrics"][metric], run["run_id"])
-        for run in store
-        if metric in run["metrics"]
-    )
-    return min(candidates, default=(0, -1))[1]
-
-
-def get_metric(store, run_id, metric) -> float | None:
-    """Return a run's metric rounded to two decimals, if available."""
-    for run in store:
-        if run["run_id"] == run_id:
-            value = run["metrics"].get(metric)
-            return None if value is None else round(float(value), 2)
-    return None
-	
-store = []
-params = {"max_depth": 5}
-metrics = {"f1": 0.81, "loss": 0.246}
-
-assert record_run(store, params, metrics) == 1
-assert record_run(store, {"max_depth": 10}, {"f1": 0.83, "loss": 0.19}) == 2
-assert record_run(store, {"max_depth": 15}, {"f1": 0.83}) == 3
-
-params["max_depth"] = 99
-metrics["f1"] = 0.99
-assert store[0]["params"]["max_depth"] == 5
-assert get_metric(store, 1, "f1") == 0.81
-
-assert best_run(store, "f1") == 2                # Run 2 wins the tie.
-assert best_run(store, "loss", mode="min") == 2  # Run 3 has no loss.
-assert best_run(store, "accuracy") == -1
-
-assert get_metric(store, 1, "loss") == 0.25
-assert get_metric(store, 3, "loss") is None
-assert get_metric(store, 99, "f1") is None
+    print("\nClassification:")
+    print(classify("refund my charge", CORPUS))
