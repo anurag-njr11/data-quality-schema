@@ -7,9 +7,6 @@ SCORE_ROWS = [
     {"id": 3, "score": 0.70},
     {"id": 4, "score": 0.69},
 ]
-
-day11/solution.py
-=====================
 def should_promote(candidate, prod, metric, min_delta) -> bool:
     """Check whether the candidate meets the required improvement."""
     if metric not in candidate or metric not in prod:
